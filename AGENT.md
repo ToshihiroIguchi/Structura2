@@ -26,6 +26,7 @@ Structura2/
 ├── app.R              # Main Shiny application (UI + Server with inlined semDiagram)
 ├── help.md            # User-facing help documentation
 ├── export_shinylive.R # Script to export the app as a static ShinyLive site
+├── serve_site.py      # Python-only launcher for site/ (bundled in Structura2-offline.zip by deploy.yml)
 ├── host/              # Loading overlay for the static site (splash.css/html/js), injected into index.html by export_shinylive.R
 ├── www/
 │   ├── logo.png       # Application logo (small; shown at 40 px)
@@ -123,3 +124,7 @@ Startup-time design of the static site (keep these in mind when changing `app.R`
 ```bash
 python -m http.server 8100 --directory site
 ```
+
+Or `python serve_site.py` (standard library only; opens the browser, falls back to the next free port).
+The deploy workflow also zips `site/` with `serve_site.py` and publishes it as `Structura2-offline.zip` on the
+`offline-latest` GitHub release, so the app can be downloaded and run with Python alone (no R).

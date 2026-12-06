@@ -7,7 +7,8 @@ on:
 
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
-  contents: read
+  # contents: write publishes the offline bundle (Structura2-offline.zip) to the 'offline-latest' release.
+  contents: write
   pages: write
   id-token: write
 
@@ -61,3 +62,39 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # Offline bundle: the same static site plus serve_site.py, so it can be downloaded and
+      # started with Python alone (no R, no internet): python serve_site.py
+      - name: Package offline bundle
+        run: |
+          mkdir -p bundle/Structura2
+          cp -r site bundle/Structura2/site
+          cp serve_site.py bundle/Structura2/
+          cat > bundle/Structura2/README.txt <<'EOF'
+          Structura2 - offline bundle
+
+          Requirements: Python 3.7 or later (standard library only) and a modern web browser.
+          No R installation or internet connection is needed.
+
+          Start:  python serve_site.py
+                  (on macOS/Linux you may need: python3 serve_site.py)
+          The app opens at http://localhost:8100/ (the next free port is used if 8100 is busy).
+          Stop:   press Ctrl+C or close the console window.
+
+          Do not open site/index.html directly from the file system; it must be served over HTTP.
+          EOF
+          (cd bundle && zip -qr ../Structura2-offline.zip Structura2)
+
+      - name: Publish offline bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f offline-latest
+          git push -f origin refs/tags/offline-latest
+          if gh release view offline-latest > /dev/null 2>&1; then
+            gh release upload offline-latest Structura2-offline.zip --clobber
+          else
+            gh release create offline-latest Structura2-offline.zip \
+              --title "Structura2 offline bundle (latest main)" \
+              --notes "Static Structura2 site that runs with Python only. Download Structura2-offline.zip, unzip it and run: python serve_site.py. Rebuilt automatically on every push to main."
+          fi
