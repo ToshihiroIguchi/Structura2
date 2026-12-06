@@ -27,6 +27,7 @@ Structura2/
 ├── help.md            # User-facing help documentation
 ├── export_shinylive.R # Script to export the app as a static ShinyLive site
 ├── serve_site.py      # Python-only launcher for site/ (bundled in Structura2-offline.zip by deploy.yml)
+├── run_lan.R          # LAN launcher: serves app.R on 0.0.0.0 and restarts it when the app process stops
 ├── host/              # Loading overlay for the static site (splash.css/html/js), injected into index.html by export_shinylive.R
 ├── www/
 │   ├── logo.png       # Application logo (small; shown at 40 px)
