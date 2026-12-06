@@ -63,6 +63,22 @@ Simply access the application online via GitHub Pages:
 
 ---
 
+### Option 1b: Offline Bundle (Python Only, No R)
+
+Download the prebuilt static site and run it on your own machine with nothing but **Python 3.7+** (standard library only). No R installation and no internet connection are needed after the download.
+
+1. **Download**: [Structura2-offline.zip](https://github.com/ToshihiroIguchi/Structura2/releases/download/offline-latest/Structura2-offline.zip) (rebuilt automatically on every push to `main`).
+2. **Unzip** it anywhere.
+3. **Run** in a terminal inside the extracted `Structura2` folder:
+   ```bash
+   python serve_site.py
+   ```
+   (Use `python3` on macOS/Linux if `python` is not available.) The app opens in your default browser at `http://localhost:8100/`; if port 8100 is busy, the next free port is used. Stop it with `Ctrl+C`.
+
+Options: `--port PORT` (first port to try), `--no-browser` (do not open a browser), `--dir PATH` (site folder to serve).
+
+---
+
 ### Option 2: Launch Directly from GitHub (Fastest Local Run)
 
 You can launch the application instantly from your R console without cloning or downloading the repository.
@@ -135,6 +151,7 @@ You can compile the app into a static WebAssembly site and serve it locally. Thi
      ```bash
      python -m http.server 8100 --directory site
      ```
+     Or use the bundled launcher, which also opens the browser and picks a free port: `python serve_site.py`
    * **Method C: Using Node.js (http-server)**
      In your terminal, run:
      ```bash
