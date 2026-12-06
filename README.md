@@ -161,97 +161,46 @@ You can compile the app into a static WebAssembly site and serve it locally. Thi
 
 ---
 
-### Option 5: Hosting Directly from GitHub for Local Network (Sharing Across LAN)
+### Option 5: Share on Your Local Network (LAN) with Automatic Restart
 
-You can launch **Structura2** directly from its GitHub repository as a traditional Shiny application (without manually cloning) and make it accessible across your local area network (LAN) to other devices (PCs, tablets, smartphones).
+Serve **Structura2** as a traditional Shiny application to other devices on your local network (PCs, tablets, smartphones). Unlike the static site, this works over plain HTTP from any device, because the computation runs in R on the hosting PC. `run_lan.R` keeps the app available:
 
-This script automatically detects your host's local IPv4 address and configures Shiny's host and port settings (`8100`) so devices on your local network can connect.
+* **Automatic restart**: the app runs in a child R process that is restarted 5 seconds after it stops (crash, out-of-memory, killed process). The launcher itself never runs app code, so it stays up.
+* **Stable address**: the app listens on all network interfaces (`0.0.0.0`), so it keeps working when the PC's LAN address changes (DHCP, Wi-Fi reconnects).
+* **No internet needed**: it serves the local copy of the code (no download from GitHub at each start).
 
-1. **Prerequisites**: Make sure the hosting machine and the client devices are connected to the same Wi-Fi or local network.
-2. **Firewall Settings**: If client devices cannot connect, check your hosting machine's firewall settings. Ensure that incoming TCP traffic is allowed on port `8100`.
-3. **Run the Script**: Copy the script below, save it as an R script (e.g., `run_lan.R`), or run it directly in your R/RStudio console.
-4. **Open from another device**: Browse to `http://<printed IP>:8100` (the script prints the address it uses).
+1. **Get the code** (see Option 3, step 1) and install the R packages (Option 3, step 2).
+2. **Start the launcher** in a terminal inside the Structura2 folder:
+   ```bash
+   Rscript run_lan.R          # port 8100; or: Rscript run_lan.R 8200
+   ```
+   It prints the address(es) other devices should open, e.g. `http://192.168.11.5:8100/`. Stop it with `Ctrl+C`.
+3. **Allow the port in the firewall** (Windows, PowerShell as Administrator):
+   ```powershell
+   New-NetFirewallRule -DisplayName "Structura2 (Shiny 8100)" -Direction Inbound -Protocol TCP -LocalPort 8100 -Action Allow -Profile Private,Domain
+   ```
+4. **Open from another device** on the same network: `http://<printed IP>:8100/`.
 
-> [!NOTE]
-> * `get_ip()` takes the first IPv4 address it finds. On a machine with several network adapters (wired and Wi-Fi together, VPN, virtual adapters), it may pick the wrong one; in that case set `host_ip` to the correct address by hand.
-> * `runGitHub()` always fetches the current `main` branch from GitHub, so uncommitted or unpushed local changes are not served.
+#### Start automatically when you sign in to Windows (optional)
 
-<details>
-<summary>Click to expand the complete LAN-hosting script</summary>
+Register a scheduled task (PowerShell, in the Structura2 folder). The launcher's output is appended to `run_lan.log`:
 
-```r
-# ── Packages ──────────────────────────────────────────────────
-if (!requireNamespace("stringr", quietly = TRUE)) {
-  install.packages("stringr")
-}
-library(stringr)
-library(shiny)
-
-# ── Function: Detect host IPv4 address ───────────────────────
-get_ip <- function() {
-  sysname <- Sys.info()[["sysname"]]
-  
-  if (sysname == "Windows") {
-    # Run ipconfig and convert CP932 output to UTF-8
-    raw   <- system("ipconfig", intern = TRUE)
-    lines <- iconv(raw, from = "CP932", to = "UTF-8")
-    
-    # Grab the first line that contains the token "IPv4"
-    ipv4_lines <- grep("IPv4", lines, value = TRUE, ignore.case = TRUE)
-    line <- if (length(ipv4_lines) > 0) ipv4_lines[1] else ""
-    
-    # Fallback: use findstr if nothing was found
-    if (!nzchar(line)) {
-      line <- shell('ipconfig | findstr /i "IPv4"', intern = TRUE)[1]
-    }
-    
-    # Final fallback: netsh provides a locale-independent label
-    if (!nzchar(line)) {
-      out  <- system("netsh interface ipv4 show ipaddresses", intern = TRUE)
-      line <- grep("IP Address", out, value = TRUE)[1]
-    }
-    
-    # Extract the IPv4 numeric pattern
-    ip <- str_extract(line, "\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b")
-    
-  } else {
-    # Linux / macOS: primary approach
-    addr4 <- system("ip -4 addr", intern = TRUE)
-    inet  <- addr4[grep("inet ", addr4)[1]]
-    ip    <- sub(".*inet\\s+([0-9\\.]+)/.*", "\\1", inet)
-    
-    # Fallback: use routing information
-    if (!nzchar(ip)) {
-      rt <- system("ip route get 8.8.8.8", intern = TRUE)[1]
-      ip    <- str_extract(rt, "\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b")
-    }
-  }
-  
-  ip
-}
-
-# ── Configuration & launch ────────────────────────────────────
-port    <- 8100
-host_ip <- get_ip()
-cat("Launching Structura2 on", host_ip, "port", port, "\n")
-
-# runGitHub() cannot take host directly; set Shiny options
-options(
-  shiny.host = host_ip,
-  shiny.port = port
-)
-
-# Launch Structura2 from GitHub
-shiny::runGitHub(
-  repo           = "Structura2",
-  username       = "ToshihiroIguchi",
-  ref            = "main",
-  launch.browser = FALSE,
-  port           = port
-)
+```powershell
+$rscript = (Get-ChildItem "C:\Program Files\R\R-*\bin\Rscript.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+$dir = (Get-Location).Path
+$action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"`"$rscript`" run_lan.R >> run_lan.log 2>&1`"" -WorkingDirectory $dir
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName "Structura2 LAN" -Action $action -Trigger $trigger -Settings $settings
 ```
 
-</details>
+Remove it again with `Unregister-ScheduledTask -TaskName "Structura2 LAN"`. The task runs while you are signed in, under your account, so it uses the R packages installed for you.
+
+> [!NOTE]
+> * **Sleep stops the server**: set the hosting PC's sleep to "Never" while sharing (Settings > System > Power).
+> * **Disconnected sessions cannot be resumed**: when a phone locks its screen or a connection drops, that user's session (loaded data, results) is lost and the page shows "Disconnected"; reload the page. Use **Saved Models** to keep model definitions across sessions.
+> * **One R process serves everyone**: while one user runs a long computation (for example Auto-Optimize), the others wait until it finishes.
+> * **Data stays on the hosting PC**: uploaded CSV files are sent to and processed by R on the hosting PC (not in each browser, unlike Options 1 and 1b).
 
 ---
 
