@@ -165,7 +165,8 @@ You can compile the app into a static WebAssembly site and serve it locally. Thi
 
 Serve **Structura2** as a traditional Shiny application to other devices on your local network (PCs, tablets, smartphones). Unlike the static site, this works over plain HTTP from any device, because the computation runs in R on the hosting PC. `run_lan.R` keeps the app available:
 
-* **Automatic restart**: the app runs in a child R process that is restarted 5 seconds after it stops (crash, out-of-memory, killed process). The launcher itself never runs app code, so it stays up.
+* **Automatic restart**: the app runs in a child R process that is restarted 5 seconds after it stops (crash, out-of-memory, killed process). The launcher itself never runs app code, so it stays up. Ending the launcher also ends the app.
+* **No duplicate servers**: if the port is already in use (for example the launcher is already running), it says so and retries instead of failing silently.
 * **Stable address**: the app listens on all network interfaces (`0.0.0.0`), so it keeps working when the PC's LAN address changes (DHCP, Wi-Fi reconnects).
 * **No internet needed**: it serves the local copy of the code (no download from GitHub at each start).
 
@@ -179,24 +180,30 @@ Serve **Structura2** as a traditional Shiny application to other devices on your
    ```powershell
    New-NetFirewallRule -DisplayName "Structura2 (Shiny 8100)" -Direction Inbound -Protocol TCP -LocalPort 8100 -Action Allow -Profile Private,Domain
    ```
+   This rule applies only while Windows treats the network as **Private** (or Domain). Wi-Fi is often set to **Public**: change it in Settings > Network & internet > (your network) > Network profile type. When Windows asks whether to allow R (Rscript) through the firewall on first start, choose **Allow**; if it was denied, Windows keeps a block rule for Rscript that overrides the port rule. Delete that block rule in "Windows Defender Firewall with Advanced Security" > Inbound Rules.
 4. **Open from another device** on the same network: `http://<printed IP>:8100/`.
 
 #### Start automatically when you sign in to Windows (optional)
 
-Register a scheduled task (PowerShell, in the Structura2 folder). The launcher's output is appended to `run_lan.log`:
+Register a scheduled task (PowerShell, in the Structura2 folder). All output of the launcher and the app is appended to `run_lan.log` (rotated to `run_lan.log.old` above 10 MB):
 
 ```powershell
-$rscript = (Get-ChildItem "C:\Program Files\R\R-*\bin\Rscript.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+$r_home = (Get-ChildItem "C:\Program Files\R\R-*" -Directory | Sort-Object { [version]($_.Name -replace '^R-', '') } | Select-Object -Last 1).FullName
+$rscript = Join-Path $r_home "bin\x64\Rscript.exe"
 $dir = (Get-Location).Path
-$action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"`"$rscript`" run_lan.R >> run_lan.log 2>&1`"" -WorkingDirectory $dir
+$action = New-ScheduledTaskAction -Execute $rscript -Argument "run_lan.R 8100 --log=run_lan.log" -WorkingDirectory $dir
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName "Structura2 LAN" -Action $action -Trigger $trigger -Settings $settings
 ```
 
-Remove it again with `Unregister-ScheduledTask -TaskName "Structura2 LAN"`. The task runs while you are signed in, under your account, so it uses the R packages installed for you.
+* The task starts `bin\x64\Rscript.exe` directly (not through `cmd.exe` or `bin\Rscript.exe`): ending a wrapper process would leave the launcher and the app running, whereas ending the launcher ends the app too.
+* It runs while you are signed in, under your account, so it uses the R packages installed for you. An empty console window opens at sign-in; closing it stops the server.
+* Stop it with `Stop-ScheduledTask -TaskName "Structura2 LAN"`, start it now with `Start-ScheduledTask -TaskName "Structura2 LAN"`, and remove it with `Stop-ScheduledTask` followed by `Unregister-ScheduledTask -TaskName "Structura2 LAN"` (unregistering alone does not stop a running server).
+* After upgrading R, register the task again so it points to the new `Rscript.exe`.
 
 > [!NOTE]
+> * **A frozen app is not restarted**: only a stopped app process is restarted. If the page stops responding for a long time without a long computation running, restart the launcher.
 > * **Sleep stops the server**: set the hosting PC's sleep to "Never" while sharing (Settings > System > Power).
 > * **Disconnected sessions cannot be resumed**: when a phone locks its screen or a connection drops, that user's session (loaded data, results) is lost and the page shows "Disconnected"; reload the page. Use **Saved Models** to keep model definitions across sessions.
 > * **One R process serves everyone**: while one user runs a long computation (for example Auto-Optimize), the others wait until it finishes.

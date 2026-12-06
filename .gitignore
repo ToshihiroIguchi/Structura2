@@ -16,4 +16,4 @@ test_webr/
 test_browser/shots/
 
 # LAN launcher log (run_lan.R via scheduled task)
-run_lan.log
+run_lan.log*
