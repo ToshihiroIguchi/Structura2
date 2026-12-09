@@ -187,24 +187,24 @@ The hosting PC runs Windows 10/11 with R; the other devices only need a web brow
 
 **1. Install R.** Download the Windows installer from [CRAN](https://cran.r-project.org/bin/windows/base/) and install it with the default options (to `C:\Program Files\R\R-x.y.z`). RStudio and Rtools are not needed for LAN sharing.
 
-**2. Get the Structura2 code.** Either `git clone https://github.com/ToshihiroIguchi/Structura2.git`, or on GitHub click **Code > Download ZIP** and extract it, for example to `C:\Structura2`. Do not use the folder of the offline bundle (Option 1b): it contains only the static site, not `app.R`.
+**2. Get the Structura2 code** into a folder such as `C:\Structura2` (the folder that directly contains `app.R` and `run_lan.R`). Either run `git clone https://github.com/ToshihiroIguchi/Structura2.git C:\Structura2`, or on GitHub click **Code > Download ZIP**, extract it, and move or rename the extracted `Structura2-main` folder to `C:\Structura2` (extracting the ZIP *into* `C:\Structura2` gives `C:\Structura2\Structura2-main\app.R`, and step 5 then cannot find `run_lan.R`). Do not use the folder of the offline bundle (Option 1b): it contains only the static site, not `app.R`.
 
 **3. Locate `Rscript.exe`.** The R installer does not add R to the `PATH`, so `Rscript` alone usually gives "not recognized". In PowerShell, store the path of the newest installed R in a variable (repeat this line in every new PowerShell window, or use the full path):
 
 ```powershell
-$rscript = Join-Path (Get-ChildItem "C:\Program Files\R\R-*" -Directory | Sort-Object { [version]($_.Name -replace '^R-', '') } | Select-Object -Last 1).FullName "bin\x64\Rscript.exe"
+$rscript = Join-Path (Get-ChildItem "C:\Program Files\R\R-*", "$env:LOCALAPPDATA\Programs\R\R-*" -Directory -ErrorAction SilentlyContinue | Sort-Object { [version]($_.Name -replace '^R-', '') } | Select-Object -Last 1).FullName "bin\x64\Rscript.exe"
 & $rscript --version
 ```
 
-The second line should print the R version. If R was installed elsewhere (for example "for the current user only", under `%LOCALAPPDATA%\Programs\R`), set the path directly: `$rscript = "C:\path\to\R\R-x.y.z\bin\x64\Rscript.exe"`.
+The second line should print the R version. The first line looks in both default install locations (`C:\Program Files\R` and, for an install "for the current user only", `%LOCALAPPDATA%\Programs\R`). If it fails with *Cannot bind argument to parameter 'Path' because it is null*, R is in neither location: set the path directly, e.g. `$rscript = "D:\R\R-x.y.z\bin\x64\Rscript.exe"`.
 
 **4. Install the R packages** (once, and again after upgrading to a new R x.y version):
 
 ```powershell
-& $rscript -e "install.packages(c('shiny','shinyjs','DT','rhandsontable','lavaan','markdown','regsem'), repos = 'https://cloud.r-project.org')"
+& $rscript -e "lib <- strsplit(Sys.getenv('R_LIBS_USER'), ';')[[1]][1]; dir.create(lib, recursive = TRUE, showWarnings = FALSE); .libPaths(c(lib, .libPaths())); install.packages(c('shiny','shinyjs','DT','rhandsontable','lavaan','markdown','regsem'), lib = lib, repos = 'https://cloud.r-project.org')"
 ```
 
-`regsem` is optional (Regularized SEM strategy only). If R asks about a personal library, the packages go to your user folder; this is fine, but the launcher must then run under the same Windows account (which is also what the scheduled task below does).
+`regsem` is optional (Regularized SEM strategy only). The command installs into your personal R library (`%LOCALAPPDATA%\R\win-library\x.y`) and creates it if needed: without Administrator rights the library under `C:\Program Files` is read-only, and a non-interactive `Rscript` does not offer the personal library the way the R console does (it stops with *unable to install packages*). R finds this library automatically from then on, but only for your Windows account, so run the launcher under the same account (the scheduled task below does).
 
 **5. Start the launcher** from the Structura2 folder:
 
@@ -308,80 +308,65 @@ Register-ScheduledTask -TaskName "Structura2 LAN" -Action $action -Trigger $trig
 
 You can launch **Structura2** directly from its GitHub repository as a traditional Shiny application (without manually cloning) and make it accessible across your local area network (LAN) to other devices (PCs, tablets, smartphones). Start R (or RStudio) normally and paste the script below; nothing else needs to be downloaded by hand.
 
-This script automatically detects your host's local IPv4 address and configures Shiny's host and port settings (`8100`) so devices on your local network can connect.
+The script makes Shiny listen on all network interfaces (`0.0.0.0`) on port `8100`, so devices on your local network can connect, and prints this PC's LAN IPv4 address(es) for them to open.
 
 1. **Prerequisites**: Make sure the hosting machine and the client devices are connected to the same Wi-Fi or local network, and install the R packages (Option 2, step 1).
 2. **Firewall Settings**: If client devices cannot connect, check your hosting machine's firewall settings. Ensure that incoming TCP traffic is allowed on port `8100` (on Windows, see step 6 of the Windows guide in Option 5).
 3. **Run the Script**: Copy the script below, save it as an R script (e.g., `run_lan_github.R`), or run it directly in your R/RStudio console.
-4. **Open from another device**: Browse to `http://<printed IP>:8100` (the script prints the address it uses).
+4. **Open from another device**: Browse to `http://<printed IP>:8100/` (the script prints the addresses it detected).
 
 > [!NOTE]
-> * `get_ip()` takes the first IPv4 address it finds. On a machine with several network adapters (wired and Wi-Fi together, VPN, virtual adapters), it may pick the wrong one; in that case set `host_ip` to the correct address by hand.
+> * The detected addresses are only displayed; the server answers on every one of them. If several are printed (wired and Wi-Fi together, VPN, Hyper-V/WSL virtual adapters), use the one in your LAN's range (e.g. `192.168.x.x`). If none is printed, look it up with `ipconfig` (Windows) or `ip addr` / `ifconfig` (Linux / macOS).
 > * `runGitHub()` always fetches the current `main` branch from GitHub, so uncommitted or unpushed local changes are not served, and an internet connection is needed at every start.
-> * Unlike Option 5 (`run_lan.R`), there is no automatic restart: if R stops, run the script again. The server is bound to the detected address, so it must also be restarted when the PC's LAN address changes.
+> * Unlike Option 5 (`run_lan.R`), there is no automatic restart: if R stops, run the script again. If the PC's LAN address changes, the server keeps running, but users need the new address.
 
 <details>
 <summary>Click to expand the complete LAN-hosting script</summary>
 
 ```r
 # ── Packages ──────────────────────────────────────────────────
-if (!requireNamespace("stringr", quietly = TRUE)) {
-  install.packages("stringr")
-}
-library(stringr)
 library(shiny)
 
-# ── Function: Detect host IPv4 address ───────────────────────
-get_ip <- function() {
-  sysname <- Sys.info()[["sysname"]]
-  
-  if (sysname == "Windows") {
-    # Run ipconfig and convert CP932 output to UTF-8
-    raw   <- system("ipconfig", intern = TRUE)
-    lines <- iconv(raw, from = "CP932", to = "UTF-8")
-    
-    # Grab the first line that contains the token "IPv4"
-    ipv4_lines <- grep("IPv4", lines, value = TRUE, ignore.case = TRUE)
-    line <- if (length(ipv4_lines) > 0) ipv4_lines[1] else ""
-    
-    # Fallback: use findstr if nothing was found
-    if (!nzchar(line)) {
-      line <- shell('ipconfig | findstr /i "IPv4"', intern = TRUE)[1]
+# ── Function: Detect the host's LAN IPv4 addresses (display only) ──
+get_ips <- function() {
+  ipv4 <- "([0-9]{1,3}\\.){3}[0-9]{1,3}"
+  out <- tryCatch({
+    if (.Platform$OS.type == "windows") {
+      # ipconfig prints in the console code page (e.g. CP932); match bytes,
+      # the parts we need are ASCII
+      lines <- system2("ipconfig", stdout = TRUE, stderr = FALSE)
+      lines <- lines[grepl("IPv4", lines, useBytes = TRUE)]
+    } else if (nzchar(Sys.which("ip"))) {
+      # Linux
+      lines <- system2("ip", c("-4", "addr"), stdout = TRUE, stderr = FALSE)
+      lines <- lines[grepl("inet ", lines)]
+    } else {
+      # macOS (no ip command)
+      lines <- system2("ifconfig", stdout = TRUE, stderr = FALSE)
+      lines <- lines[grepl("inet ", lines)]
     }
-    
-    # Final fallback: netsh provides a locale-independent label
-    if (!nzchar(line)) {
-      out  <- system("netsh interface ipv4 show ipaddresses", intern = TRUE)
-      line <- grep("IP Address", out, value = TRUE)[1]
-    }
-    
-    # Extract the IPv4 numeric pattern
-    ip <- str_extract(line, "\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b")
-    
-  } else {
-    # Linux / macOS: primary approach
-    addr4 <- system("ip -4 addr", intern = TRUE)
-    inet  <- addr4[grep("inet ", addr4)[1]]
-    ip    <- sub(".*inet\\s+([0-9\\.]+)/.*", "\\1", inet)
-    
-    # Fallback: use routing information
-    if (!nzchar(ip)) {
-      rt <- system("ip route get 8.8.8.8", intern = TRUE)[1]
-      ip    <- str_extract(rt, "\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b")
-    }
-  }
-  
-  ip
+    regmatches(lines, regexpr(ipv4, lines, useBytes = TRUE))
+  }, error = function(e) character(0))
+  out <- unique(out[!is.na(out)])
+  # Loopback and link-local (no DHCP) addresses cannot be used from other devices
+  out[!startsWith(out, "127.") & !startsWith(out, "169.254.")]
 }
 
 # ── Configuration & launch ────────────────────────────────────
-port    <- 8100
-host_ip <- get_ip()
-cat("Launching Structura2 on", host_ip, "port", port, "\n")
+port <- 8100
+ips  <- get_ips()
+cat("Launching Structura2 on port", port, "\n")
+if (length(ips) > 0) {
+  cat("Open from other devices:", paste0("http://", ips, ":", port, "/"), "\n")
+} else {
+  cat("Open from other devices: http://<this PC's IP address>:", port, "/\n", sep = "")
+}
 
-# runGitHub() cannot take host directly; set Shiny options
+# Listen on all network interfaces, so every address above works and the
+# server keeps running when the LAN address changes (runApp(), called by
+# runGitHub(), reads these options)
 options(
-  shiny.host = host_ip,
+  shiny.host = "0.0.0.0",
   shiny.port = port
 )
 
