@@ -137,15 +137,19 @@ repeat {
     status <- NA
     ran_s <- 0
   } else {
-    # Rewritten every time: temp-file cleaners may delete it while the launcher runs for weeks.
-    writeLines(child_code, child_script)
     started <- Sys.time()
     log_line("Starting the app (", rscript, ")")
     status <- tryCatch(
-      system2(rscript, c(quote_arg(child_script), quote_arg(app_dir), port,
-                         if (nzchar(log_file)) quote_arg(log_file))),
+      {
+        # Rewritten every time: temp-file cleaners may delete it (or the whole temp folder) while
+        # the launcher runs for weeks. Kept inside tryCatch so a write error never ends the launcher.
+        dir.create(dirname(child_script), recursive = TRUE, showWarnings = FALSE)
+        writeLines(child_code, child_script)
+        system2(rscript, c(quote_arg(child_script), quote_arg(app_dir), port,
+                           if (nzchar(log_file)) quote_arg(log_file)))
+      },
       error = function(e) {
-        log_line("Could not start Rscript: ", conditionMessage(e))
+        log_line("Could not start the app: ", conditionMessage(e), " (script: ", child_script, ")")
         NA
       }
     )

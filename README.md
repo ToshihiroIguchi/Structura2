@@ -174,7 +174,7 @@ Which LAN option to use:
 
 | Situation | Use |
 |-----------|-----|
-| Windows PC without WSL2 or Docker | **This option** (`run_lan.R`); add the scheduled task below to start it at sign-in |
+| Windows PC (no WSL2 or Docker needed) | **This option** (`run_lan.R`); add the scheduled task below to start it at sign-in |
 | Only a quick, one-off session | Option 5b, or `shiny::runApp()` (see *Without the launcher* below) |
 | Linux server, or Docker is available | Option 6 (Shiny Server) or Option 7 (Docker) |
 | Only the hosting PC itself uses the app | Option 1b (offline bundle): nothing to share, and no R process that can stop |
@@ -244,7 +244,7 @@ To keep a record for troubleshooting, write the output to a file instead of the 
 Follow the log, including the addresses to open, from a second PowerShell window in the same folder (`Ctrl+C` there only stops the display):
 
 ```powershell
-Get-Content run_lan.log -Tail 20 -Wait
+Get-Content run_lan.log -Tail 20 -Wait -Encoding UTF8
 ```
 
 **6. Open the port in Windows Firewall.** Windows blocks incoming connections by default. Open **PowerShell as Administrator** (right-click Start > **Terminal (Admin)**) and run:
@@ -277,7 +277,7 @@ Test-NetConnection 192.168.11.5 -Port 8100
 
 **8. Keep the address stable (optional).** The launcher listens on all interfaces, so it keeps working when the PC gets a new IP address, but the users then need the new URL. To avoid that, reserve a fixed IP address for the PC in your router's DHCP settings (often called "DHCP reservation" or "static lease"). On many networks the computer name also works instead of the IP address: `http://<computer name>:8100/` (run `hostname` to see it).
 
-**9. Update Structura2.** Stop the launcher (`Ctrl+C`), update the code (`git pull`, or extract a new ZIP over the folder), and start the launcher again. The running app does not pick up changes to `app.R` by itself.
+**9. Update Structura2.** Stop the launcher (`Ctrl+C`), update the code, and start the launcher again. To update, run `git pull`, or extract a new ZIP somewhere else and copy the *contents* of its `Structura2-main` folder over `C:\Structura2`, replacing the existing files (extracting the ZIP directly into `C:\Structura2` only adds a subfolder, and the old version keeps running). The running app does not pick up changes to `app.R` by itself.
 
 **Without the launcher.** For a short, one-off session you can also start the app from the R console or RStudio. There is no automatic restart, and the console stays busy until you press `Esc`/`Ctrl+C`:
 
@@ -325,7 +325,7 @@ Start the launcher with `--log=run_lan.log` (step 5) and look at the end of the 
 Register a scheduled task (PowerShell, in the Structura2 folder). All output of the launcher and the app is appended to `run_lan.log` (rotated to `run_lan.log.old` above 10 MB):
 
 ```powershell
-$r_home = (Get-ChildItem "C:\Program Files\R\R-*" -Directory | Sort-Object { [version]($_.Name -replace '^R-', '') } | Select-Object -Last 1).FullName
+$r_home = (Get-ChildItem "C:\Program Files\R\R-*", "$env:LOCALAPPDATA\Programs\R\R-*" -Directory -ErrorAction SilentlyContinue | Sort-Object { [version]($_.Name -replace '^R-', '') } | Select-Object -Last 1).FullName
 $rscript = Join-Path $r_home "bin\x64\Rscript.exe"
 $dir = (Get-Location).Path
 $action = New-ScheduledTaskAction -Execute $rscript -Argument "run_lan.R 8100 --log=run_lan.log" -WorkingDirectory $dir
