@@ -170,6 +170,17 @@ Serve **Structura2** as a traditional Shiny application to other devices on your
 * **Stable address**: the app listens on all network interfaces (`0.0.0.0`), so it keeps working when the PC's LAN address changes (DHCP, Wi-Fi reconnects).
 * **No internet needed**: it serves the local copy of the code (no download from GitHub at each start).
 
+Which LAN option to use:
+
+| Situation | Use |
+|-----------|-----|
+| Windows PC without WSL2 or Docker | **This option** (`run_lan.R`); add the scheduled task below to start it at sign-in |
+| Only a quick, one-off session | Option 5b, or `shiny::runApp()` (see *Without the launcher* below) |
+| Linux server, or Docker is available | Option 6 (Shiny Server) or Option 7 (Docker) |
+| Only the hosting PC itself uses the app | Option 1b (offline bundle): nothing to share, and no R process that can stop |
+
+[Shiny Server](https://docs.posit.co/platform-support.html) runs on Linux only, so on Windows `run_lan.R` takes over its restart role.
+
 Quick start (any OS, `Rscript` on the `PATH`):
 
 1. **Get the code** (see Option 3, step 1) and install the R packages (Option 3, step 2).
@@ -224,6 +235,18 @@ Listening on http://0.0.0.0:8100
 
 Keep this window open while sharing; closing it or pressing `Ctrl+C` stops the server. First check on the hosting PC itself that `http://localhost:8100/` opens Structura2. If several addresses are printed (for example from VPN or Hyper-V/WSL adapters), use the one in your LAN's range; `ipconfig` shows it as **IPv4 Address** of the Wi-Fi or Ethernet adapter.
 
+To keep a record for troubleshooting, write the output to a file instead of the window (the window then stays empty; this is normal):
+
+```powershell
+& $rscript run_lan.R 8100 --log=run_lan.log
+```
+
+Follow the log, including the addresses to open, from a second PowerShell window in the same folder (`Ctrl+C` there only stops the display):
+
+```powershell
+Get-Content run_lan.log -Tail 20 -Wait
+```
+
 **6. Open the port in Windows Firewall.** Windows blocks incoming connections by default. Open **PowerShell as Administrator** (right-click Start > **Terminal (Admin)**) and run:
 
 ```powershell
@@ -272,9 +295,30 @@ shiny::runApp("C:/Structura2", host = "0.0.0.0", port = 8100, launch.browser = F
 | Works on `localhost` but not from other devices | Firewall rule missing, network profile **Public**, a Rscript block rule, third-party firewall, or guest Wi-Fi isolation (step 6/7). |
 | Page shows "Disconnected from the server" | The session was dropped (sleep, network change, app restart). Reload the page; data loaded in that session must be loaded again. |
 | Other devices cannot connect after the PC woke up or moved to another Wi-Fi | The IP address may have changed; check the new one with `ipconfig` (step 8). |
+| The app stops or freezes from time to time | See *If the app stops or freezes* below. |
 
 > [!WARNING]
 > The Shiny server has **no login and no HTTPS**: anyone who can reach the port can use the app and see what is uploaded in their own session. Share it only on a trusted LAN, keep the firewall rule limited to the Private profile (and `LocalSubnet`), and never forward the port on your router to the internet.
+
+#### If the app stops or freezes (Windows)
+
+Start the launcher with `--log=run_lan.log` (step 5) and look at the end of the log after the problem occurs:
+
+| In the log | Meaning | What to do |
+|------------|---------|------------|
+| `The app stopped (exit status ...)` | The R process ended and the launcher restarts it. | Reload the page and load the data again. The lines just above usually show the reason; if there are none, check **Event Viewer > Windows Logs > Application** for an error of `Rterm.exe` or `Rscript.exe` at that time. |
+| `cannot open file ...` with a path containing `Rtmp`, and the app does not recover | The temporary folder of the running R process was deleted, for example by Windows cleanup. The process keeps running, so it is not restarted. | Restart the launcher, then prevent the cleanup (below). |
+| Nothing new, but the page does not respond | Usually a long computation, which blocks all users. | Wait for it to finish; if it never does, restart the launcher. |
+
+**Keep Windows from deleting R's temporary files.** R creates its temporary folder under `%TEMP%` at start and needs it until it stops. Windows Storage Sense can delete unused files there, which has [broken a Shiny app left idle for days](https://forum.posit.co/t/shiny-app-unresponsive-after-r-sessions-tempdir-is-deleted/36507). If the launcher runs for days, do one of the following:
+
+* Turn off the automatic cleanup of temporary files in **Settings > System > Storage > Storage Sense**.
+* Or give R a temporary folder outside `%TEMP%`. Run these lines in the same PowerShell window before starting the launcher (step 5):
+  ```powershell
+  $env:TMPDIR = "$env:LOCALAPPDATA\Structura2\Rtmp"
+  New-Item -ItemType Directory -Force $env:TMPDIR | Out-Null
+  ```
+  This lasts until the window is closed and does not affect the scheduled task below; for the task, use the Storage Sense setting. R removes its own subfolder when it ends normally; `Rtmp*` folders left after a crash can be deleted while the launcher is stopped.
 
 #### Start automatically when you sign in to Windows (optional)
 
