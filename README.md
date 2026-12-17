@@ -25,7 +25,7 @@ Structura2 is an interactive Shiny application for Structural Equation Modeling 
 
 * **Data Upload & Inspection**: Upload CSV files with automatic encoding detection (UTF-8, Shift-JIS, etc.) handled directly in the browser.
 * **Variables Tab**: Choose which columns enter the analysis, apply the common logarithm (log10) to positive numeric columns, and one-hot encode categorical variables into dummy indicators for SEM compatibility.
-* **Model Specification**: Define measurement (`Latent =~ Indicators`) and structural (`Dependent ~ Predictors`) models in interactive Handsontable grids powered by **rhandsontable** and **DT** ([cran.r-project.org](https://cran.r-project.org/package=shiny), [shiny.posit.co](https://shiny.posit.co/)).
+* **Model Specification**: Define measurement (`Latent =~ Indicators`) and structural (`Dependent ~ Predictors`) models in interactive Handsontable grids powered by **rhandsontable** and **DT** ([rhandsontable](https://cran.r-project.org/package=rhandsontable), [DT](https://cran.r-project.org/package=DT)).
 * **SEM Fitting**: Fit models using **lavaan** with support for mean structures and detailed fit measures.
 * **Model Optimization & Recommendations**: Automatically prune non-significant paths to minimize AIC/BIC, or discover promising paths to add with the top N paths by Modification Index highlighted directly in the structural matrix.
 * **Visualization**: Render path diagrams via browser-side **@hpcc-js/wasm**/**semDiagram**.
@@ -130,9 +130,9 @@ You can compile the app into a static WebAssembly site and serve it locally. Thi
 > [!IMPORTANT]
 > **Why a web server is required**: Due to browser security (CORS) restrictions, you cannot run the compiled WebAssembly app by simply double-clicking the `index.html` file in your file explorer. It must be served via a local or remote web server.
 
-1. **Install ShinyLive**: In R, install the `shinylive` package:
+1. **Install ShinyLive and the app's packages**: The export bundles the R packages installed on your machine into the site, and pre-renders the Help tab with `markdown`, so install them all first (`regsem` is bundled for the Regularized SEM strategy, as in the GitHub Pages build):
    ```r
-   install.packages("shinylive")
+   install.packages(c("shinylive", "shiny", "shinyjs", "DT", "rhandsontable", "lavaan", "markdown", "regsem"))
    ```
 2. **Export the App**: Open your terminal (or RStudio terminal) in the project root directory and run the export script:
    ```bash
@@ -229,6 +229,8 @@ The window shows lines such as:
 ```text
 [2026-01-15 09:00:00] Structura2 LAN launcher: serving C:\Structura2 on port 8100
 [2026-01-15 09:00:00] Open from other devices: http://192.168.11.5:8100/
+[2026-01-15 09:00:00] If other devices cannot connect, allow inbound TCP port 8100 in the firewall.
+[2026-01-15 09:00:00] Press Ctrl+C to stop.
 [2026-01-15 09:00:00] Starting the app (C:\Program Files\R\R-4.5.1\bin\x64\Rscript.exe)
 Listening on http://0.0.0.0:8100
 ```
