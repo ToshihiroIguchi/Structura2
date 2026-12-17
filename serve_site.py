@@ -46,6 +46,17 @@ class SiteRequestHandler(http.server.SimpleHTTPRequestHandler):
             sys.stderr.write("%s - %s\n" % (self.address_string(), format % args))
 
 
+class SiteServer(http.server.ThreadingHTTPServer):
+    """Threading HTTP server that does not share its port on Windows.
+
+    ThreadingHTTPServer sets allow_reuse_address, which maps to SO_REUSEADDR. On Windows that
+    option lets a second server bind a port that is already in use, so the busy-port fallback
+    below would never trigger. POSIX keeps it so a restart can rebind a port in TIME_WAIT.
+    """
+
+    allow_reuse_address = sys.platform != "win32"
+
+
 def find_site_dir(explicit_dir):
     """Return the directory containing index.html, or exit with a helpful message."""
     script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -65,9 +76,14 @@ def start_server(site_dir, first_port):
     handler = functools.partial(SiteRequestHandler, directory=site_dir)
     for port in range(first_port, first_port + PORT_ATTEMPTS):
         try:
-            return http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
+            return SiteServer(("127.0.0.1", port), handler)
         except OSError as e:
-            in_use = e.errno in (errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", -1), 10013, 10048)
+            # Windows reports a busy or reserved (excluded) port as WSAEACCES (10013, surfaced
+            # as PermissionError with errno EACCES) or WSAEADDRINUSE (10048).
+            in_use = (
+                e.errno in (errno.EADDRINUSE, errno.EACCES, getattr(errno, "WSAEADDRINUSE", -1))
+                or getattr(e, "winerror", None) in (10013, 10048)
+            )
             if not in_use:
                 raise
     sys.exit(
