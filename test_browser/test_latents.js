@@ -1,4 +1,8 @@
 const puppeteer = require('puppeteer-core');
+const path = require('path');
+// Screenshots go to test_browser/shots/ (git-ignored) regardless of the working directory.
+const SHOT_DIR = path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT_DIR, { recursive: true });
 
 (async () => {
   const browser = await puppeteer.launch({
@@ -87,7 +91,7 @@ const puppeteer = require('puppeteer-core');
   });
   console.log('Result for Test Case 1 (Single Indicator - Validation State):');
   console.log(latentErrorVisible);
-  await page.screenshot({ path: 'test_browser/screenshot_latent_test1.png', fullPage: true });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'screenshot_latent_test1.png'), fullPage: true });
 
   // --- Test Case 2: Latent Variable Name Conflicting with Observed Variable ---
   console.log('\n--- Running Test Case 2: Latent variable name same as observed variable (x1) ---');
@@ -141,7 +145,7 @@ const puppeteer = require('puppeteer-core');
   console.log('- Error Visible:', validationResult.errorVisible);
   console.log('- Error Message:', validationResult.errorMsg);
   console.log('- Button Disabled:', validationResult.btnDisabled);
-  await page.screenshot({ path: 'test_browser/screenshot_latent_test2.png', fullPage: true });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'screenshot_latent_test2.png'), fullPage: true });
 
   await browser.close();
   console.log('\nTest completed.');

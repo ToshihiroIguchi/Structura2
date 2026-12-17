@@ -1,4 +1,8 @@
 const puppeteer = require('puppeteer-core');
+const path = require('path');
+// Screenshots go to test_browser/shots/ (git-ignored) regardless of the working directory.
+const SHOT_DIR = path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT_DIR, { recursive: true });
 
 (async () => {
   const browser = await puppeteer.launch({
@@ -30,7 +34,7 @@ const puppeteer = require('puppeteer-core');
     if (!frame) throw new Error('Could not get contentFrame from iframe');
   } catch (err) {
     console.error('shinylive iframe not found or failed to load.', err);
-    await page.screenshot({ path: 'C:\\Users\\toshi\\python\\Structura2\\test_browser\\error_iframe.png' });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'error_iframe.png') });
     await browser.close();
     process.exit(1);
   }
@@ -44,7 +48,7 @@ const puppeteer = require('puppeteer-core');
     const frameHtml = await frame.evaluate(() => document.body.innerHTML);
     console.log('Parent HTML length:', bodyHtml.length);
     console.log('Iframe HTML length:', frameHtml.length);
-    await page.screenshot({ path: 'C:\\Users\\toshi\\python\\Structura2\\test_browser\\error_startup.png' });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'error_startup.png') });
     await browser.close();
     process.exit(1);
   }
@@ -65,7 +69,7 @@ const puppeteer = require('puppeteer-core');
     console.log('Data loaded successfully.');
   } catch (err) {
     console.error('Data table failed to load inside iframe.');
-    await page.screenshot({ path: 'C:\\Users\\toshi\\python\\Structura2\\test_browser\\error_dataload.png' });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'error_dataload.png') });
     await browser.close();
     process.exit(1);
   }
@@ -127,7 +131,7 @@ const puppeteer = require('puppeteer-core');
     console.log('Path diagram rendered successfully!');
   } catch (err) {
     console.error('Failed to render path diagram within timeout.', err);
-    await page.screenshot({ path: 'C:\\Users\\toshi\\python\\Structura2\\test_browser\\error_diagram.png' });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'error_diagram.png') });
   }
 
   console.log('Switching to Data tab to trigger re-render of Model tab...');
@@ -171,8 +175,8 @@ const puppeteer = require('puppeteer-core');
   console.log('Are there checked paths in structural model after switching tabs (expected: true):', isAnyChecked);
 
   console.log('Taking final screenshot...');
-  await page.screenshot({ path: 'C:\\Users\\toshi\\python\\Structura2\\test_browser\\screenshot.png', fullPage: true });
-  console.log('Screenshot saved to test_browser/screenshot.png');
+  await page.screenshot({ path: path.join(SHOT_DIR, 'screenshot.png'), fullPage: true });
+  console.log('Screenshot saved to test_browser/shots/screenshot.png');
 
   await browser.close();
   console.log('Test completed.');

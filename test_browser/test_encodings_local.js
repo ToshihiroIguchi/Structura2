@@ -1,5 +1,8 @@
 const puppeteer = require('puppeteer-core');
 const path = require('path');
+// Screenshots go to test_browser/shots/ (git-ignored) regardless of the working directory.
+const SHOT_DIR = path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT_DIR, { recursive: true });
 const fs = require('fs');
 
 (async () => {
@@ -41,7 +44,7 @@ const fs = require('fs');
       if (modalText) {
         console.error('Error modal text:', modalText);
       }
-      await page.screenshot({ path: `C:\\Users\\toshi\\python\\Structura2\\test_browser\\local_error_${outputName}.png` });
+      await page.screenshot({ path: path.join(SHOT_DIR, `local_error_${outputName}.png`) });
       return;
     }
 
@@ -128,7 +131,7 @@ const fs = require('fs');
     }
 
     console.log('Taking screenshot...');
-    const screenshotPath = `C:\\Users\\toshi\\python\\Structura2\\test_browser\\local_screenshot_${outputName}.png`;
+    const screenshotPath = path.join(SHOT_DIR, `local_screenshot_${outputName}.png`);
     await page.screenshot({ path: screenshotPath, fullPage: true });
     console.log(`Saved screenshot to ${screenshotPath}`);
   };

@@ -1,4 +1,4 @@
-// Smoke test for plain `shiny::runApp(".", port = 8765)`: session starts, Load Data modal appears,
+// Smoke test for plain `shiny::runApp(".", port = 8100)`: session starts, Load Data modal appears,
 // and the (non-embedded) inner preload overlay is dismissed.
 const puppeteer = require('puppeteer-core');
 (async () => {
@@ -8,7 +8,7 @@ const puppeteer = require('puppeteer-core');
   });
   const page = await browser.newPage();
   page.on('pageerror', e => console.log('PAGEERROR', e.message));
-  await page.goto('http://localhost:8765', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://localhost:8100', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#sample_ds', { timeout: 60000 });
   await new Promise(r => setTimeout(r, 1500));
   console.log(JSON.stringify(await page.evaluate(() => {

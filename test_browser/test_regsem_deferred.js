@@ -1,4 +1,8 @@
 const puppeteer = require('puppeteer-core');
+const path = require('path');
+// Screenshots go to test_browser/shots/ (git-ignored) regardless of the working directory.
+const SHOT_DIR = path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT_DIR, { recursive: true });
 const fs = require('fs');
 
 (async () => {
@@ -171,18 +175,18 @@ const fs = require('fs');
 
   console.log('Capturing live progress screenshot 1 (Mid-calculation with live chart)...');
   await new Promise(r => setTimeout(r, 1200));
-  await page.screenshot({ path: 'test_browser/regsem_01_progress.png' });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'regsem_01_progress.png') });
 
   console.log('Capturing live progress screenshot 2 (Advanced iteration with live trajectory)...');
   await new Promise(r => setTimeout(r, 1800));
-  await page.screenshot({ path: 'test_browser/regsem_02_progress.png' });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'regsem_02_progress.png') });
 
   console.log('Waiting for Step 2 Candidate Catalog Modal completion...');
   await targetFrame.waitForSelector('#prune_candidates_table', { timeout: 60000 });
   console.log('Step 2 Candidate Ranking Catalog loaded!');
 
   await new Promise(r => setTimeout(r, 1500));
-  await page.screenshot({ path: 'test_browser/regsem_03_catalog.png' });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'regsem_03_catalog.png') });
   const notes = await targetFrame.evaluate(() => Array.from(document.querySelectorAll('.shiny-notification')).map(n => n.innerText.trim()));
   console.log('Notifications at end:', JSON.stringify(notes));
   console.log('All notifications seen:', JSON.stringify(await targetFrame.evaluate(() => window.__notes)));

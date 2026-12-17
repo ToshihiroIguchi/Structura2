@@ -4,6 +4,9 @@
 //     instead of hiding the overlay, and [Keep waiting] hides only the note.
 const puppeteer = require('puppeteer-core');
 const path = require('path');
+// Screenshots go to test_browser/shots/ (git-ignored) regardless of the working directory.
+const SHOT_DIR = path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT_DIR, { recursive: true });
 const exe = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const url = 'http://localhost:8100';
 
@@ -28,7 +31,7 @@ async function state(page) {
   await page.evaluate(() => window.postMessage({ type: 'structura-error', message: 'simulated failure' }, '*'));
   await new Promise(r => setTimeout(r, 600));
   console.log('error state:', JSON.stringify(await state(page)));
-  await page.screenshot({ path: path.join(__dirname, 'splash_error.png') });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'splash_error.png') });
   await new Promise(r => setTimeout(r, 15000));
   console.log('error state after 15 s (overlay must remain):', JSON.stringify(await state(page)));
   await page.close();
@@ -42,7 +45,7 @@ async function state(page) {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await new Promise(r => setTimeout(r, 50000));
   console.log('slow state at ~50 s:', JSON.stringify(await state(page)));
-  await page.screenshot({ path: path.join(__dirname, 'splash_slow.png') });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'splash_slow.png') });
   await page.evaluate(() => document.getElementById('structura-slow-wait').click());
   await new Promise(r => setTimeout(r, 1500));
   console.log('after Keep waiting:', JSON.stringify(await state(page)));
