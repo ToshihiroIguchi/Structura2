@@ -7,6 +7,9 @@
   // Ordered startup milestones. `pct` is the bar position once the milestone is reached; `doing`
   // is shown while waiting for the next milestone and `tau` is the expected wait in seconds, used
   // only to ease the bar toward (never onto) the next milestone.
+  // app.R also reports 'lavaan_loaded', which is intentionally not a milestone here: it arrives
+  // after 'ready' (lavaan loads after the first paint) and is only timed by
+  // test_browser/measure_deployed.js. reach() ignores unknown ids.
   var MILESTONES = [
     { id: 'page',          pct: 2,   doing: 'Preparing R runtime...',                  tau: 1 },
     { id: 'worker',        pct: 8,   doing: 'Downloading R runtime (WebAssembly)...',  tau: 3 },
@@ -170,8 +173,19 @@
   });
 
   // 4. Fallback: the Load Data modal (not the merely-existing hidden app container) is visible.
+  //    Also detect ShinyLive's own "Error starting app!" panel, which it renders in this (host)
+  //    document when the R app fails before the Shiny server runs (no structura-error is sent then).
   var domCheck = setInterval(function () {
     if (dismissed) return;
+    try {
+      var slErr = document.querySelector('.loading-wrapper-error');
+      if (slErr) {
+        var slLog = slErr.querySelector('.error-log');
+        var slText = slLog ? slLog.textContent.replace(/^\s+|\s+$/g, '') : '';
+        showError(slText || 'the R app could not be started (see the browser console).');
+        return;
+      }
+    } catch (e) { /* best-effort */ }
     try {
       var iframe = document.querySelector('iframe');
       var doc = iframe && iframe.contentDocument;
