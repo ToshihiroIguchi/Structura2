@@ -782,17 +782,38 @@ compute_latent_reliability <- function(fit, df_proc) {
 # `reference` (default: `df` itself) is the data set that decides WHICH columns are encoded and which dummy
 # columns exist; pass the full data when `df` is a row-filtered subset, so the column set does not depend on
 # the filter (a level missing from the subset becomes an all-zero column).
+# Names of the log10-transformed columns: log_<name>, made unique against the other columns of the data
+# (log_<name>.1, ...) so an existing column that is already called log_<name> is never overwritten.
+# Returns a character vector named by the original column names.
+log_column_names <- function(existing, log_columns) {
+  log_columns <- as.character(log_columns)
+  taken <- setdiff(as.character(existing), log_columns)
+  out <- character(0)
+  for (col in log_columns) {
+    base <- paste0("log_", col)
+    nm <- base
+    i <- 0L
+    while (nm %in% taken) {
+      i <- i + 1L
+      nm <- paste0(base, ".", i)
+    }
+    taken <- c(taken, nm)
+    out[col] <- nm
+  }
+  out
+}
+
 preprocess_columns <- function(df, log_columns = NULL, reference = df) {
+  log_names <- log_column_names(names(reference), log_columns)
   prep <- function(d) {
     d[] <- lapply(d, function(x) if (is.factor(x)) as.character(x) else x)
     if (!is.null(log_columns)) {
+      # All log values are computed from the original columns before any column is replaced
       col_order <- names(d)
-      for (col in log_columns) {
-        log_col       <- paste0("log_", col)
-        d[[log_col]]  <- log10(d[[col]])
-        col_order[match(col, col_order)] <- log_col
-        d[[col]]      <- NULL
-      }
+      logged <- lapply(log_columns, function(col) log10(d[[col]]))
+      for (col in log_columns) d[[col]] <- NULL
+      for (i in seq_along(log_columns)) d[[log_names[[log_columns[i]]]]] <- logged[[i]]
+      col_order[match(log_columns, col_order)] <- log_names[log_columns]
       d <- d[, col_order, drop = FALSE]
     }
     d
@@ -813,6 +834,16 @@ preprocess_columns <- function(df, log_columns = NULL, reference = df) {
   df
 }
 
+# Rows of `df` kept by the Data tab filter. `filter` is list(version, idx) as reported by the preview table;
+# it applies only when it was reported for the current data `version` and every index is a valid row of
+# `df`. Otherwise (no filter yet, a filter of a previous dataset) all rows are used.
+apply_row_filter <- function(df, filter, version) {
+  if (is.null(filter) || !identical(filter$version, version)) return(df)
+  idx <- suppressWarnings(as.numeric(filter$idx))
+  if (anyNA(idx) || any(idx < 1 | idx > nrow(df) | idx != floor(idx))) return(df)
+  df[idx, , drop = FALSE]
+}
+
 # TRUE for a column without usable variation (all missing, a single value, or spread below 1e-12). The one
 # definition of "zero variance" for display choices, standardization and the linear-dependency check.
 is_constant_col <- function(x) {
@@ -828,7 +859,7 @@ display_column_choices <- function(full, orig, log_columns = NULL) {
   zero_var <- names(full)[numeric_cols][vapply(full[numeric_cols], is_constant_col, logical(1))]
   available <- setdiff(names(full), zero_var)
   numeric_orig <- names(orig)[vapply(orig, is.numeric, logical(1))]
-  logs <- if (length(log_columns)) paste0("log_", log_columns) else NULL
+  logs <- if (length(log_columns)) unname(log_column_names(names(orig), log_columns)) else NULL
   list(available = available, zero_var = zero_var, default = intersect(c(numeric_orig, logs), available))
 }
 
@@ -1098,8 +1129,8 @@ fit_stale_reasons <- function(model, syntax, data, missing_method) {
 }
 
 # Checks run BEFORE estimation. Returns a character vector of blocking messages (empty = OK) with an
-# attribute `kind`: "data" (missing variable, too few rows, linear dependency: nothing can be estimated) or
-# "identification" (df < 0: estimable, and Auto-Optimize can search for an identified submodel).
+# attribute `kind`: "data" (missing variable, zero variance, too few rows, linear dependency: nothing can be
+# estimated) or "identification" (df < 0: estimable, and Auto-Optimize can search for an identified submodel).
 diagnose_fit_inputs <- function(syntax_str, data, missing_method, needs_meanstructure) {
   msgs <- character(0)
   kind <- ""
@@ -1124,7 +1155,16 @@ diagnose_fit_inputs <- function(syntax_str, data, missing_method, needs_meanstru
     X <- X[, num, drop = FALSE]
     n_used <- if (identical(missing_method, "listwise")) sum(stats::complete.cases(X)) else nrow(X)
 
-    if (n_used < p) {
+    # Model variables without variance in the rows used (lavaan cannot estimate them)
+    X_used <- if (identical(missing_method, "listwise")) X[stats::complete.cases(X), , drop = FALSE] else X
+    const_vars <- names(X_used)[vapply(X_used, is_constant_col, logical(1))]
+
+    if (length(const_vars) > 0 && nrow(X_used) > 0) {
+      kind <- "data"
+      msgs <- c(msgs, sprintf(
+        "These variables have no variance (the same value in every row used): %s. Remove them from the model, or relax the row filter in the Data tab.",
+        fmt_var_list(const_vars)))
+    } else if (n_used < p) {
       kind <- "data"
       msgs <- c(msgs, sprintf(
         "Too few rows: the model uses %d variables but only %d complete rows are available. Remove variables from the model, or use a larger data set (or a missing-data method such as FIML).",
@@ -2617,6 +2657,24 @@ server <- function(input, output, session) {
 
   data <- reactiveVal(NULL)
   data_label <- reactiveVal("")   # file name or demo dataset name; stored in model specs for reference only
+  # Incremented on every data load. The row filter of the Data tab (input$datatable_rows_all) is tagged with
+  # the version it was reported for, so a filter of a previous dataset is never applied to a new one.
+  data_version <- reactiveVal(0L)
+  # TRUE from a data load until the structural table widget reports again: its last input value still
+  # belongs to the previous dataset and must not be carried over (see the model_items observer).
+  struct_input_stale <- reactiveVal(FALSE)
+
+  # Installs a newly loaded dataset. Loading data resets the model definition (as the Load Data dialog
+  # says): the measurement table is rebuilt by its own observer, the structural table and the manual
+  # equations are cleared here.
+  set_loaded_data <- function(df, label) {
+    data_label(label)
+    data_version(isolate(data_version()) + 1L)
+    struct_input_stale(TRUE)
+    struct_table_data(NULL)
+    updateTextAreaInput(session, "extra_eq", value = "")
+    data(df)
+  }
 
   observeEvent(input$datafile_utf8, {
     req(input$datafile_utf8)
@@ -2634,8 +2692,7 @@ server <- function(input, output, session) {
       if (!any(vapply(df, is.numeric, logical(1)))) {
         stop("The loaded dataset has no numeric columns. Check the delimiter and that the file is a CSV with numeric variables.")
       }
-      data_label(as.character(input$datafile_utf8$name %||% ""))
-      data(df)
+      set_loaded_data(df, as.character(input$datafile_utf8$name %||% ""))
       updateRadioButtons(session, "sample_ds", selected = "None")
       removeModal()
     }, error = function(e) {
@@ -2645,16 +2702,25 @@ server <- function(input, output, session) {
 
   observeEvent(input$sample_ds, {
     req(input$sample_ds != "None")
-    ds <- switch(input$sample_ds,
-                 "HolzingerSwineford1939" = HolzingerSwineford1939,
-                 "PoliticalDemocracy"    = PoliticalDemocracy,
-                 "Demo.growth"           = Demo.growth,
-                 "Demo.twolevel"         = Demo.twolevel,
-                 "FacialBurns"           = FacialBurns)
-    data_label(input$sample_ds)
-    data(ds)
-    updateRadioButtons(session, "sample_ds", selected = "None")
-    removeModal()
+    tryCatch({
+      # The demo datasets come from lavaan, which is attached after the first paint
+      if (!"package:lavaan" %in% search()) {
+        stop("The SEM engine (lavaan) is not loaded yet. Wait a moment and choose the dataset again; if this persists, reload the page.")
+      }
+      ds <- switch(input$sample_ds,
+                   "HolzingerSwineford1939" = HolzingerSwineford1939,
+                   "PoliticalDemocracy"    = PoliticalDemocracy,
+                   "Demo.growth"           = Demo.growth,
+                   "Demo.twolevel"         = Demo.twolevel,
+                   "FacialBurns"           = FacialBurns)
+      if (is.null(ds)) stop("Unknown demo dataset. Choose one of the listed datasets.")
+      set_loaded_data(ds, input$sample_ds)
+      updateRadioButtons(session, "sample_ds", selected = "None")
+      removeModal()
+    }, error = function(e) {
+      updateRadioButtons(session, "sample_ds", selected = "None")
+      showNotification(paste("Could not load the demo dataset:", conditionMessage(e)), type = "error", duration = 10)
+    })
   })
 
   output$datatable <- renderDT({
@@ -2696,16 +2762,18 @@ server <- function(input, output, session) {
   row_pin <- reactiveVal(NULL)
   observeEvent(list(data(), input$missing_method), row_pin(NULL), ignoreInit = TRUE)
 
+  # Row filter of the Data tab preview, tagged with the data version it was reported for. The preview is
+  # suspended while the Data tab is hidden, so after a data load input$datatable_rows_all can still hold the
+  # rows of the previous dataset until the new preview reports.
+  row_filter <- reactiveVal(NULL)
+  observeEvent(input$datatable_rows_all, {
+    row_filter(list(version = isolate(data_version()), idx = as.numeric(unlist(input$datatable_rows_all))))
+  })
+
   processed_data <- reactive({
     req(data())
     tryCatch({
-      idx <- input$datatable_rows_all
-      if (is.null(idx)) {
-        df <- data()
-      } else {
-        idx_num <- as.numeric(unlist(idx))
-        df <- data()[idx_num, , drop = FALSE]
-      }
+      df <- apply_row_filter(data(), row_filter(), data_version())
       df <- preprocess_columns(df, input$log_columns, reference = data())
 
       # --- standardize if requested --------------------------------
@@ -2768,7 +2836,14 @@ server <- function(input, output, session) {
 
   observeEvent(data(), {
     req(data())
-    inds <- names(data())[sapply(data(), is.numeric)]
+    # Same columns as the default of the Display columns control (constant columns excluded). The log
+    # selection belongs to the previous dataset at this point, so none is applied.
+    inds <- tryCatch(
+      display_column_choices(preprocess_columns(data()), data(), NULL)$default,
+      error = function(e) {
+        nums <- names(data())[vapply(data(), is.numeric, logical(1))]
+        nums[!vapply(data()[nums], is_constant_col, logical(1))]
+      })
     init <- data.frame(Latent    = "LatentVariable1",
                        Indicator = "",
                        Operator  = "=~",
@@ -2935,7 +3010,9 @@ server <- function(input, output, session) {
       return()
     }
     
-    old_tbl <- if (!is.null(input$checkbox_matrix)) hot_to_r(input$checkbox_matrix) else struct_table_data()
+    # After a data load the widget still holds the previous dataset's table; use the (reset) stored table
+    old_tbl <- if (!isTRUE(struct_input_stale()) && !is.null(input$checkbox_matrix)) hot_to_r(input$checkbox_matrix)
+               else struct_table_data()
     
     # Create new matrix
     mat <- data.frame(Dependent = items, Operator = "~", stringsAsFactors = FALSE)
@@ -2963,6 +3040,7 @@ server <- function(input, output, session) {
   })
 
   observeEvent(input$checkbox_matrix, {
+    if (isTRUE(struct_input_stale())) struct_input_stale(FALSE)
     tbl <- hot_to_r(input$checkbox_matrix); req(tbl)
     pred_cols <- setdiff(colnames(tbl), c("Dependent", "Operator"))
     for (col in pred_cols) {
@@ -3317,6 +3395,7 @@ server <- function(input, output, session) {
            # Data and model spec as they were at fit time: autosave, ZIP and PDF describe this fit,
            # not whatever the inputs say when the export button is pressed
            fit_data = df_fit,
+           data_name = isolate(data_label()),
            # Everything that was in force at fit time. Auto-Optimize and the MI helper fit read ONLY this,
            # so they can never mix an old baseline fit with the current inputs (see fit_stale_reasons()).
            ctx = list(data = df_fit,
@@ -3337,6 +3416,8 @@ server <- function(input, output, session) {
       # Check for common lavaan errors and provide specific guidance
       if (grepl("sample covariance matrix is not positive-definite|not positive definite", error_msg, ignore.case = TRUE)) {
         friendly_msg <- "Model estimation failed: Variables are too highly correlated (near perfect correlation). This creates numerical instability in the covariance matrix. Try: (1) Remove one variable from highly correlated pairs, (2) Use more data samples, or (3) Select different variables with lower correlations."
+      } else if (grepl("variances are zero|zero variance|no variance", error_msg, ignore.case = TRUE)) {
+        friendly_msg <- "Model estimation failed: at least one variable has no variance (the same value in every row used). Remove it from the model, or relax the row filter in the Data tab."
       } else if (grepl("convergence|converged", error_msg, ignore.case = TRUE)) {
         friendly_msg <- "Model did not converge: The estimation algorithm could not find a stable solution. Try: (1) Check for perfect correlations between variables, (2) Simplify the model structure, or (3) Use different starting values."
       } else if (grepl("identification|identified", error_msg, ignore.case = TRUE)) {
@@ -4283,7 +4364,12 @@ server <- function(input, output, session) {
           ""),
         "Structura2 results",
         "==================",
-        paste0("Data: ", if (nzchar(data_label())) data_label() else "(unnamed)", "  (", nrow(df_fit), " rows used)"),
+        {
+          # Name of the dataset the model was fitted on (a different dataset may be loaded by now)
+          fit_data_name <- as.character(model_res$snapshot$data$name %||% model_res$data_name %||% "")
+          paste0("Data: ", if (length(fit_data_name) && nzchar(fit_data_name[1])) fit_data_name[1] else "(unnamed)",
+                 "  (", nrow(df_fit), " rows used)")
+        },
         paste0("Analysis mode: ", st$analysis_mode %||% input$analysis_mode,
                " | Missing data: ", st$missing_method %||% input$missing_method),
         paste0("lavaan version: ", as.character(utils::packageVersion("lavaan"))),

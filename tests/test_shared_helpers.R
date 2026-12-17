@@ -2,7 +2,7 @@
 # candidate records). Run: Rscript tests/test_shared_helpers.R   (from the project root)
 suppressMessages(library(lavaan))
 exprs <- parse("app.R")
-wanted <- c("preprocess_columns", "display_column_choices", "is_constant_col", "num_dash", "pe_cell_strings", "ident_df_suffix",
+wanted <- c("log_column_names", "preprocess_columns", "display_column_choices", "is_constant_col", "num_dash", "pe_cell_strings", "ident_df_suffix",
             "model_usable", "print_table_html", "with_indicator_names", "fit_converged", "fit_failure",
             "candidate_record", "build_retained_str", "build_struct_lines", "struct_edges", "struct_pred_cols",
             "FIT_INDEX_NAMES", "collinearity_stats", "pe_with_std", "%||%")
