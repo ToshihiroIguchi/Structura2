@@ -37,16 +37,8 @@ if (dir.exists(dest_dir)) {
 }
 dir.create(dest_dir)
 
-# Copy production files only
-files_to_copy <- c("help.md")
-for (f in files_to_copy) {
-  if (file.exists(f)) {
-    file.copy(f, file.path(src_dir, f))
-    cat(sprintf("Copied to source: %s\n", f))
-  } else {
-    cat(sprintf("WARNING: File not found: %s\n", f))
-  }
-}
+# help.md is not copied: the static site always gets the pre-rendered help.html (see below; the
+# export stops if rendering fails), and app.R only reads help.md when help.html is absent.
 
 # The real application code is bundled under a non-.R name, behind a small stub app.R.
 # ShinyLive runs renv::dependencies() over the app directory on every startup (inside the
@@ -166,6 +158,10 @@ tryCatch({
   cat(sprintf("Deferred %d packages (loaded on demand): %s\n", length(deferred),
               paste(deferred, collapse = ", ")))
 }, error = function(e) {
+  # In CI (GitHub Actions sets CI=true) fail the build so a broken deferral is not deployed silently.
+  if (identical(Sys.getenv("CI"), "true")) {
+    stop(sprintf("package deferral failed: %s", conditionMessage(e)), call. = FALSE)
+  }
   cat(sprintf("WARNING: package deferral skipped (%s). The site still works but starts slower.\n", e$message))
 })
 
@@ -226,15 +222,27 @@ if (file.exists(index_html)) {
     '    </style>\n',
     '  </head>'
   )
-  html_content <- sub("</head>", head_inject, html_content, fixed = TRUE)
+  head_line <- grep("</head>", html_content, fixed = TRUE)[1]
+  if (is.na(head_line)) {
+    stop("index.html has no </head> tag; the ShinyLive template changed. Update the injection in export_shinylive.R.")
+  }
+  html_content[head_line] <- sub("</head>", head_inject, html_content[head_line], fixed = TRUE)
 
   # Inject the progress overlay right after <body> so its script runs before shinylive.js
   # creates the WebR worker (module scripts are deferred until parsing is complete).
+  # The <body> tag may carry attributes; it is kept as-is and the overlay is inserted after it.
+  body_pattern <- "<body(\\s[^>]*)?>"
+  body_line <- grep(body_pattern, html_content, ignore.case = TRUE, perl = TRUE)[1]
+  if (is.na(body_line)) {
+    stop("index.html has no <body> tag; the ShinyLive template changed. Update the injection in export_shinylive.R.")
+  }
+  body_match <- regmatches(html_content[body_line],
+                           regexpr(body_pattern, html_content[body_line], ignore.case = TRUE, perl = TRUE))
   splash_overlay <- paste0(
-    '  <body>\n', splash_html, '\n',
+    body_match, '\n', splash_html, '\n',
     '    <script>\n', splash_js, '\n    </script>'
   )
-  html_content <- sub("<body>", splash_overlay, html_content, fixed = TRUE)
+  html_content[body_line] <- sub(body_match, splash_overlay, html_content[body_line], fixed = TRUE)
 
   writeLines(html_content, index_html)
   cat("Updated index.html with Structura2 dark theme loader and favicon\n")
