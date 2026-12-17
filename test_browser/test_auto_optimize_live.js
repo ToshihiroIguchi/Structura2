@@ -1,4 +1,8 @@
 const puppeteer = require('puppeteer-core');
+const path = require('path');
+// Screenshots go to test_browser/shots/ (git-ignored) regardless of the working directory.
+const SHOT_DIR = path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT_DIR, { recursive: true });
 const fs = require('fs');
 
 (async () => {
@@ -155,23 +159,23 @@ const fs = require('fs');
 
   console.log('Capturing live progress screenshot 1 (Mid-calculation with live chart)...');
   await new Promise(r => setTimeout(r, 1200));
-  await page.screenshot({ path: 'test_browser/evidence_01_sa_live_chart.png' });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'evidence_01_sa_live_chart.png') });
 
   console.log('Capturing live progress screenshot 2 (Advanced iteration with live trajectory)...');
   await new Promise(r => setTimeout(r, 1800));
-  await page.screenshot({ path: 'test_browser/evidence_02_sa_live_chart_progress.png' });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'evidence_02_sa_live_chart_progress.png') });
 
   console.log('Waiting for Step 2 Candidate Catalog Modal completion...');
   await targetFrame.waitForSelector('#prune_candidates_table', { timeout: 60000 });
   console.log('Step 2 Candidate Ranking Catalog loaded!');
 
   await new Promise(r => setTimeout(r, 1500));
-  await page.screenshot({ path: 'test_browser/evidence_03_sa_catalog_complete.png' });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'evidence_03_sa_catalog_complete.png') });
 
   console.log('Verification successful! Screenshots saved:');
-  console.log(' - test_browser/evidence_01_sa_live_chart.png');
-  console.log(' - test_browser/evidence_02_sa_live_chart_progress.png');
-  console.log(' - test_browser/evidence_03_sa_catalog_complete.png');
+  console.log(' - test_browser/shots/evidence_01_sa_live_chart.png');
+  console.log(' - test_browser/shots/evidence_02_sa_live_chart_progress.png');
+  console.log(' - test_browser/shots/evidence_03_sa_catalog_complete.png');
 
   await browser.close();
   process.exit(0);

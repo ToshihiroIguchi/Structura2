@@ -1,4 +1,8 @@
 const puppeteer = require('puppeteer-core');
+const path = require('path');
+// Screenshots go to test_browser/shots/ (git-ignored) regardless of the working directory.
+const SHOT_DIR = path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT_DIR, { recursive: true });
 const fs = require('fs');
 
 (async () => {
@@ -169,7 +173,7 @@ const fs = require('fs');
   await new Promise(r => setTimeout(r, 800));
 
   console.log('Saving proof screenshot of interrupted candidate catalog...');
-  await page.screenshot({ path: 'test_browser/stop_optimize_proof.png', fullPage: false });
+  await page.screenshot({ path: path.join(SHOT_DIR, 'stop_optimize_proof.png'), fullPage: false });
 
   console.log('Testing Apply Selected Model button...');
   await page.evaluate(() => {

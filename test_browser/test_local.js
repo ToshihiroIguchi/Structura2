@@ -1,4 +1,8 @@
 const puppeteer = require('puppeteer-core');
+const path = require('path');
+// Screenshots go to test_browser/shots/ (git-ignored) regardless of the working directory.
+const SHOT_DIR = path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT_DIR, { recursive: true });
 
 (async () => {
   const browser = await puppeteer.launch({
@@ -30,7 +34,7 @@ const puppeteer = require('puppeteer-core');
     });
   } catch (err) {
     console.error('HolzingerSwineford1939 demo option not found.', err);
-    await page.screenshot({ path: 'test_browser/error_local_modal.png' });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'error_local_modal.png') });
     await browser.close();
     process.exit(1);
   }
@@ -41,7 +45,7 @@ const puppeteer = require('puppeteer-core');
     console.log('Data loaded successfully.');
   } catch (err) {
     console.error('Data table failed to load.');
-    await page.screenshot({ path: 'test_browser/error_local_dataload.png' });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'error_local_dataload.png') });
     await browser.close();
     process.exit(1);
   }
@@ -100,7 +104,7 @@ const puppeteer = require('puppeteer-core');
     console.error('Path diagram SVG failed to render.');
     const containerHtml = await page.evaluate(() => document.getElementById('sem_plot_container').innerHTML);
     console.log('Container HTML:', containerHtml);
-    await page.screenshot({ path: 'test_browser/error_local_diagram.png' });
+    await page.screenshot({ path: path.join(SHOT_DIR, 'error_local_diagram.png') });
     await browser.close();
     process.exit(1);
   }
@@ -116,8 +120,8 @@ const puppeteer = require('puppeteer-core');
   console.log('Circular layout rendered SVG:', hasCircoSvg);
 
   console.log('Taking test screen shot...');
-  await page.screenshot({ path: 'test_browser/test_local_screenshot.png', fullPage: true });
-  console.log('Test completed successfully. Screenshot saved to test_browser/test_local_screenshot.png');
+  await page.screenshot({ path: path.join(SHOT_DIR, 'test_local_screenshot.png'), fullPage: true });
+  console.log('Test completed successfully. Screenshot saved to test_browser/shots/test_local_screenshot.png');
 
   await browser.close();
 })();

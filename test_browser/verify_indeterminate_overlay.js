@@ -1,4 +1,8 @@
 const puppeteer = require('puppeteer-core');
+const path = require('path');
+// Screenshots go to test_browser/shots/ (git-ignored) regardless of the working directory.
+const SHOT_DIR = path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT_DIR, { recursive: true });
 const fs = require('fs');
 
 (async () => {
@@ -28,8 +32,8 @@ const fs = require('fs');
 
   // Take screenshot at ~2s to capture active Indeterminate Overlay
   await new Promise(r => setTimeout(r, 2000));
-  await page.screenshot({ path: 'test_browser/overlay_active.png' });
-  console.log(`[${((Date.now() - startTime) / 1000).toFixed(2)}s] Captured active overlay screenshot: test_browser/overlay_active.png`);
+  await page.screenshot({ path: path.join(SHOT_DIR, 'overlay_active.png') });
+  console.log(`[${((Date.now() - startTime) / 1000).toFixed(2)}s] Captured active overlay screenshot: test_browser/shots/overlay_active.png`);
 
   // Verify that the overlay is present in DOM
   const overlayExists = await page.evaluate(() => !!document.getElementById('structura-splash-overlay'));
@@ -43,8 +47,8 @@ const fs = require('fs');
 
   // Wait 1s for UI to settle, then take screenshot of loaded app
   await new Promise(r => setTimeout(r, 1000));
-  await page.screenshot({ path: 'test_browser/overlay_completed.png' });
-  console.log('Captured completed app screenshot: test_browser/overlay_completed.png');
+  await page.screenshot({ path: path.join(SHOT_DIR, 'overlay_completed.png') });
+  console.log('Captured completed app screenshot: test_browser/shots/overlay_completed.png');
 
   await browser.close();
 

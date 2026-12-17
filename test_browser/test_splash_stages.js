@@ -5,6 +5,9 @@
 // Usage: node test_browser/test_splash_stages.js [url] [--throttle]
 const puppeteer = require('puppeteer-core');
 const path = require('path');
+// Screenshots go to test_browser/shots/ (git-ignored) regardless of the working directory.
+const SHOT_DIR = path.join(__dirname, 'shots');
+require('fs').mkdirSync(SHOT_DIR, { recursive: true });
 
 const url = process.argv.find(a => a.startsWith('http')) || 'http://localhost:8100';
 const throttle = process.argv.includes('--throttle');
@@ -54,7 +57,7 @@ const throttle = process.argv.includes('--throttle');
     s.t = ((Date.now() - t0) / 1000).toFixed(1);
     samples.push(s);
     if (s.overlay && shots < 3 && samples.length % 6 === 0) {
-      await page.screenshot({ path: path.join(__dirname, `splash_stage_${++shots}.png`) });
+      await page.screenshot({ path: path.join(SHOT_DIR, `splash_stage_${++shots}.png`) });
     }
     if (!s.overlay) { removedAt = s.t; modalAtRemoval = s.modal; break; }
     await new Promise(r => setTimeout(r, 500));
