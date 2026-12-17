@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup R
         uses: r-lib/actions/setup-r@v2
@@ -52,16 +52,16 @@ jobs:
         run: Rscript export_shinylive.R
 
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: 'site'
 
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
       # Offline bundle: the same static site plus serve_site.py, so it can be downloaded and
       # started with Python alone (no R, no internet): python serve_site.py
@@ -88,13 +88,17 @@ jobs:
       - name: Publish offline bundle
         env:
           GH_TOKEN: ${{ github.token }}
+        # Upload the asset first and move the tag last, so a cancelled run never leaves the tag
+        # pointing at a commit whose bundle was not published (the next run repairs a stale tag).
         run: |
-          git tag -f offline-latest
-          git push -f origin refs/tags/offline-latest
           if gh release view offline-latest > /dev/null 2>&1; then
             gh release upload offline-latest Structura2-offline.zip --clobber
           else
+            # --target creates the tag at this commit if it does not exist yet.
             gh release create offline-latest Structura2-offline.zip \
+              --target "$GITHUB_SHA" \
               --title "Structura2 offline bundle (latest main)" \
               --notes "Static Structura2 site that runs with Python only. Download Structura2-offline.zip, unzip it and run: python serve_site.py. Rebuilt automatically on every push to main."
           fi
+          git tag -f offline-latest "$GITHUB_SHA"
+          git push -f origin refs/tags/offline-latest
