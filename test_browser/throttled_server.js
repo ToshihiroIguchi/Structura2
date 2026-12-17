@@ -1,7 +1,7 @@
 // Static server for a built ShinyLive site that emulates GitHub Pages delivery, so network-bound
 // startup phases can be measured reproducibly regardless of machine load or the real network.
 //
-// Usage: node test_browser/throttled_server.js [dir=site] [port=8200] [kbytesPerSec=1400] [latencyMs=80]
+// Usage: node test_browser/throttled_server.js [dir=site] [port=8100] [kbytesPerSec=1400] [latencyMs=80]
 //
 // Emulated: one aggregate bandwidth budget shared by all connections, a fixed latency per request,
 // `Cache-Control: max-age=600`, ETag + 304 revalidation, gzip for text/wasm types (not for the
@@ -13,7 +13,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 
 const ROOT = path.resolve(process.argv[2] || 'site');
-const PORT = parseInt(process.argv[3] || '8200', 10);
+const PORT = parseInt(process.argv[3] || '8100', 10);
 const RATE = parseFloat(process.argv[4] || '1400') * 1024; // bytes per second, shared
 const LATENCY = parseInt(process.argv[5] || '80', 10);
 const CHUNK = 16 * 1024;
