@@ -172,7 +172,32 @@
     else if (d && d.type === 'structura-error') showError(d.message);
   });
 
-  // 4. Fallback: the Load Data modal (not the merely-existing hidden app container) is visible.
+  // 4. Uncaught errors thrown by ShinyLive itself. When ShinyLive crashes before it can render its
+  //    error panel (e.g. "ServiceWorker controller was not found!" from setupAppProxyPath, which a
+  //    browser that cannot register service workers produces: some embedded browsers, private
+  //    modes), React unmounts the viewer and nothing else would ever end the overlay. Only errors
+  //    whose source is ShinyLive and that occur before the app is ready are treated as fatal;
+  //    resource load errors (error events on elements) and other scripts are ignored.
+  function isShinyliveSource(text) {
+    return typeof text === 'string' && text.indexOf('/shinylive/') !== -1;
+  }
+  function onStartupCrash(err, filename) {
+    if (dismissed || failed || current >= indexOfId('ready')) return;
+    var stack = err && err.stack ? String(err.stack) : '';
+    if (!isShinyliveSource(filename) && !isShinyliveSource(stack)) return;
+    var msg = err && err.message ? err.message : String(err || 'unknown error');
+    showError('ShinyLive error: ' + msg +
+              ' (try a regular browser window with service workers enabled, then reload).');
+  }
+  window.addEventListener('error', function (e) {
+    if (e.target && e.target !== window) return;  // resource load error on an element
+    onStartupCrash(e.error || { message: e.message }, e.filename);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    onStartupCrash(e.reason, '');
+  });
+
+  // 5. Fallback: the Load Data modal (not the merely-existing hidden app container) is visible.
   //    Also detect ShinyLive's own "Error starting app!" panel, which it renders in this (host)
   //    document when the R app fails before the Shiny server runs (no structura-error is sent then).
   var domCheck = setInterval(function () {
