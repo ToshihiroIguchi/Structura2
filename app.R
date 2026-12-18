@@ -776,12 +776,6 @@ compute_latent_reliability <- function(fit, df_proc) {
 }
 
 # ---- Data preparation & preview helpers ---------------------------------------
-# Column-level preprocessing shared by the full column set and the (row-filtered) analysis data:
-# factors become text, the selected columns are log10-transformed and renamed to log_<name>, text columns with
-# 2+ distinct values (fewer than the number of rows) are one-hot encoded, and names are made syntactic.
-# `reference` (default: `df` itself) is the data set that decides WHICH columns are encoded and which dummy
-# columns exist; pass the full data when `df` is a row-filtered subset, so the column set does not depend on
-# the filter (a level missing from the subset becomes an all-zero column).
 # Names of the log10-transformed columns: log_<name>, made unique against the other columns of the data
 # (log_<name>.1, ...) so an existing column that is already called log_<name> is never overwritten.
 # Returns a character vector named by the original column names.
@@ -803,6 +797,12 @@ log_column_names <- function(existing, log_columns) {
   out
 }
 
+# Column-level preprocessing shared by the full column set and the (row-filtered) analysis data:
+# factors become text, the selected columns are log10-transformed and renamed to log_<name>, text columns with
+# 2+ distinct values (fewer than the number of rows) are one-hot encoded, and names are made syntactic.
+# `reference` (default: `df` itself) is the data set that decides WHICH columns are encoded and which dummy
+# columns exist; pass the full data when `df` is a row-filtered subset, so the column set does not depend on
+# the filter (a level missing from the subset becomes an all-zero column).
 preprocess_columns <- function(df, log_columns = NULL, reference = df) {
   log_names <- log_column_names(names(reference), log_columns)
   prep <- function(d) {
